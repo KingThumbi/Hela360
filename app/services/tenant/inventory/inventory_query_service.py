@@ -337,6 +337,7 @@ class InventoryQueryService:
         tenant_id: str,
         branch_id: str | None,
         filters: InventoryMovementListFilters,
+        include_prices: bool = False,
     ) -> tuple[list[dict], dict]:
         if not branch_id:
             raise InventoryQueryError("Authenticated user is not assigned to a branch.")
@@ -421,6 +422,7 @@ class InventoryQueryService:
                     "last_name": performed_by_last_name,
                     "username": performed_by_username,
                 },
+                include_prices=include_prices,
             )
             for (
                 movement,
@@ -598,6 +600,7 @@ class InventoryQueryService:
                     "username":
                         performed_by_username,
                 },
+                include_prices=True,
             )
             for (
                 movement,
@@ -835,6 +838,7 @@ class InventoryQueryService:
         warehouse: Warehouse,
         batch: InventoryBatch | None,
         performed_by: dict,
+        include_prices: bool = False,
     ) -> dict:
         name = None
         if performed_by["id"]:
@@ -851,15 +855,21 @@ class InventoryQueryService:
             "id": str(movement.id),
             "movement_type": movement.movement_type,
             "quantity": str(_q4(movement.quantity)),
-            "unit_cost": (
-                str(movement.unit_cost)
-                if movement.unit_cost is not None
-                else None
-            ),
-            "unit_price": (
-                str(movement.unit_price)
-                if movement.unit_price is not None
-                else None
+            **(
+                {
+                    "unit_cost": (
+                        str(movement.unit_cost)
+                        if movement.unit_cost is not None
+                        else None
+                    ),
+                    "unit_price": (
+                        str(movement.unit_price)
+                        if movement.unit_price is not None
+                        else None
+                    ),
+                }
+                if include_prices
+                else {}
             ),
             "product": {
                 "id": str(product.id),
@@ -881,7 +891,11 @@ class InventoryQueryService:
                 if batch
                 else None
             ),
-            "sale_item_id": str(movement.sale_item_id) if movement.sale_item_id else None,
+            "sale_item_id": (
+                str(movement.sale_item_id)
+                if movement.sale_item_id
+                else None
+            ),
             "reference": {
                 "type": movement.reference_type,
                 "id": str(movement.reference_id),

@@ -1,5 +1,4 @@
 import {
-  createContext,
   useMemo,
   type PropsWithChildren,
 } from "react";
@@ -12,32 +11,12 @@ import {
 } from "@/authorization/authorizationService";
 import { useAuthStore } from "@/store/authStore";
 
+import {
+  AuthorizationContext,
+  type AuthorizationContextValue,
+} from "./AuthorizationContext";
+
 import type { PermissionCode } from "@/types/auth";
-
-
-export interface AuthorizationContextValue {
-  permissions: readonly PermissionCode[];
-
-  isAuthorizationReady: boolean;
-
-  can: (permission: PermissionCode) => boolean;
-
-  canAny: (
-    permissions: readonly PermissionCode[],
-  ) => boolean;
-
-  canAll: (
-    permissions: readonly PermissionCode[],
-  ) => boolean;
-
-  cannot: (permission: PermissionCode) => boolean;
-}
-
-
-export const AuthorizationContext =
-  createContext<AuthorizationContextValue | null>(
-    null,
-  );
 
 
 export function AuthorizationProvider({

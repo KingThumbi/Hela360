@@ -1,3 +1,4 @@
+import { buttonVariants } from "@/components/ui/buttonVariants";
 import {
   ArrowLeft,
   Printer,
@@ -20,10 +21,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/components/ui/alert";
-import {
-  Button,
-  buttonVariants,
-} from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { SaleReceipt } from "@/features/sales/components/SaleReceipt";
 import {
   useReceipt,

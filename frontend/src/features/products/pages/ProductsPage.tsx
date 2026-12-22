@@ -714,6 +714,7 @@ export function ProductsPage() {
       />
 
       <ProductUnitsDialog
+        key={unitsProduct?.id ?? "closed"}
         product={unitsProduct}
         onOpenChange={(open) => {
           if (!open) {

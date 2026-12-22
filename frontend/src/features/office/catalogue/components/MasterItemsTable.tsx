@@ -1,3 +1,4 @@
+import { buttonVariants } from "@/components/ui/buttonVariants";
 import {
   Eye,
 } from "lucide-react";
@@ -10,9 +11,7 @@ import {
   Badge,
 } from "@/components/ui/badge";
 
-import {
-  buttonVariants,
-} from "@/components/ui/button";
+
 
 import {
   Table,

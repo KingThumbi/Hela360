@@ -1,5 +1,42 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 
+import {
+  LoginPage,
+  CustomersPage,
+  DashboardPage,
+  CreateStockCountPage,
+  CreateStockAdjustmentPage,
+  GoodsReceiptDetailPage,
+  GoodsReceiptHistoryPage,
+  InventoryPage,
+  ReceiveStockPage,
+  StockAdjustmentDetailPage,
+  StockAdjustmentsPage,
+  StockCountDetailPage,
+  StockCountsPage,
+  MasterCataloguePage,
+  ProductIntelligencePage,
+  ProductsPage,
+  PosPage,
+  RefundsPage,
+  SaleReceiptPage,
+  SalesHistoryPage,
+  SuppliersPage,
+  ChartOfAccountsPage,
+  JournalEntriesPage,
+  AdministrationUsersPage,
+  OfficeDashboardPage,
+  OfficeLoginPage,
+  BrandsPage,
+  CategoriesPage,
+  DataQualityPage,
+  MasterItemDetailPage,
+  MasterItemsPage,
+  ReviewQueuePage,
+  CatalogueSupplierDetailPage,
+  CatalogueSuppliersPage,
+} from "./lazyPages";
+
 import { AppLayout } from "@/layouts/AppLayout";
 import { OfficeAppLayout } from "@/layouts/OfficeAppLayout";
 import { ROUTE_PERMISSION_REQUIREMENTS } from "@/routes/permissions";
@@ -13,52 +50,6 @@ import {
   PlatformAuthProvider,
   ShellProvider,
 } from "@/providers";
-import { LoginPage } from "@/features/auth/LoginPage";
-import {
-  BrandsPage,
-  CategoriesPage,
-  DataQualityPage,
-  MasterItemDetailPage,
-  MasterItemsPage,
-  ReviewQueuePage,
-} from "@/features/office/catalogue";
-import { OfficeDashboardPage } from "@/features/office/dashboard/OfficeDashboardPage";
-import { OfficeLoginPage } from "@/features/office/auth";
-import {
-  CatalogueSupplierDetailPage,
-  CatalogueSuppliersPage,
-} from "@/features/office/suppliers";
-import { CustomersPage } from "@/features/customers";
-import { DashboardPage } from "@/features/dashboard";
-import {
-  CreateStockCountPage,
-  CreateStockAdjustmentPage,
-  GoodsReceiptDetailPage,
-  GoodsReceiptHistoryPage,
-  InventoryPage,
-  ReceiveStockPage,
-  StockAdjustmentDetailPage,
-  StockAdjustmentsPage,
-  StockCountDetailPage,
-  StockCountsPage,
-} from "@/features/inventory";
-import {
-  MasterCataloguePage,
-  ProductIntelligencePage,
-  ProductsPage,
-} from "@/features/products";
-import {
-  PosPage,
-  RefundsPage,
-  SaleReceiptPage,
-  SalesHistoryPage,
-} from "@/features/sales";
-import { SuppliersPage } from "@/features/suppliers";
-import {
-  ChartOfAccountsPage,
-  JournalEntriesPage,
-} from "@/features/finance";
-import AdministrationUsersPage from "@/features/administration/pages/AdministrationUsersPage";
 
 /**
  * Hela360 Application Router

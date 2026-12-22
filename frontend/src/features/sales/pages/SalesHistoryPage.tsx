@@ -1,3 +1,4 @@
+import { buttonVariants } from "@/components/ui/buttonVariants";
 import {
   Eye,
   RefreshCcw,
@@ -26,10 +27,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/components/ui/alert";
-import {
-  Button,
-  buttonVariants,
-} from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {

@@ -138,7 +138,7 @@ def _serialize_product(product: Product) -> dict:
         if product.brand_id
         else None
     )
-    unit = UnitOfMeasure.query.get(product.unit_id) if product.unit_id else None
+    unit = db.session.get(UnitOfMeasure, product.unit_id) if product.unit_id else None
 
     codes = ProductCode.query.filter_by(product_id=product.id).order_by(
         ProductCode.is_primary.desc(),
@@ -532,6 +532,7 @@ def get_product_movement_history(product_id: str):
             tenant_id=identity.tenant_id,
             branch_id=identity.branch_id,
             filters=filters,
+            include_prices=True,
         )
 
     except InventoryQueryError as exc:

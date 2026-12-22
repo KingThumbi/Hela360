@@ -36,6 +36,8 @@ interface ManageUserPermissionsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+const EMPTY_MANAGED_PERMISSIONS: AdministrationManagedPermission[] = [];
+
 type DesiredEffect =
   | "inherit"
   | "allow"
@@ -90,7 +92,7 @@ export function ManageUserPermissionsDialog({
   const [reason, setReason] = useState("");
 
   const permissions =
-    permissionsQuery.data ?? [];
+    permissionsQuery.data ?? EMPTY_MANAGED_PERMISSIONS;
 
   const groups = useMemo(() => {
     const query = search

@@ -1,7 +1,4 @@
-import {
-  useMemo,
-  useState,
-} from "react";
+import { useState } from "react";
 
 import { useAuthStore } from "@/store/authStore";
 
@@ -27,24 +24,14 @@ export function useTenant(): UseTenantResult {
     (state) => state.identity,
   );
 
-  const tenant = useMemo<TenantContext | undefined>(() => {
-    if (!identity?.tenantId) {
-      return undefined;
-    }
+  const tenant: TenantContext | undefined = identity?.tenantId
+    ? {
+        id: identity.tenantId,
+        name: identity.tenantName,
+      }
+    : undefined;
 
-    return {
-      id: identity.tenantId,
-      name: identity.tenantName,
-    };
-  }, [
-    identity?.tenantId,
-    identity?.tenantName,
-  ]);
-
-  const tenants = useMemo<TenantContext[]>(
-    () => (tenant ? [tenant] : []),
-    [tenant],
-  );
+  const tenants: TenantContext[] = tenant ? [tenant] : [];
 
   return {
     tenant,

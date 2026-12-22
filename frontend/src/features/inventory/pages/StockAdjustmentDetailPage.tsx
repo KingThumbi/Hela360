@@ -1,3 +1,4 @@
+import { buttonVariants } from "@/components/ui/buttonVariants";
 import {
   ArrowLeft,
   ClipboardList,
@@ -24,10 +25,7 @@ import {
   PageTitle,
 } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
-import {
-  Button,
-  buttonVariants,
-} from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,

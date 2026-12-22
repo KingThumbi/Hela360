@@ -8,8 +8,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  useEffect,
-  useMemo,
   useState,
   type FormEvent,
 } from "react";
@@ -62,6 +60,9 @@ interface UnitFormState {
   sale_price: string;
   minimum_sale_price: string;
 }
+
+
+const EMPTY_PRODUCT_UNITS: ProductUnit[] = [];
 
 
 const EMPTY_UNIT_FORM: UnitFormState = {
@@ -169,15 +170,10 @@ export function ProductUnitsDialog({
   );
 
   const units =
-    unitsQuery.data ?? [];
+    unitsQuery.data ?? EMPTY_PRODUCT_UNITS;
 
-  const baseUnit = useMemo(
-    () =>
-      units.find(
-        (unit) => unit.is_base,
-      ) ?? null,
-    [units],
-  );
+  const baseUnit =
+    units.find((unit) => unit.is_base) ?? null;
 
   const baseUnitName =
     baseUnit?.unit?.name ??
@@ -191,14 +187,6 @@ export function ProductUnitsDialog({
     updateMutation.isPending ||
     archiveMutation.isPending ||
     restoreMutation.isPending;
-
-  useEffect(() => {
-    if (!product) {
-      setAdding(false);
-      setEditingUnitId(null);
-      setForm(EMPTY_UNIT_FORM);
-    }
-  }, [product]);
 
   const resetForm = () => {
     setAdding(false);

@@ -16,4 +16,4 @@ export {
 
 export type {
   AuthorizationContextValue,
-} from "@/providers/AuthorizationProvider";
+} from "@/providers/AuthorizationContext";

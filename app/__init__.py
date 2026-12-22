@@ -351,6 +351,10 @@ def create_app(
     app = Flask(__name__)
     app.config.from_object(config_class)
 
+    # Validate configuration before initializing extensions.
+    if hasattr(config_class, "validate"):
+        config_class.validate(app.config)
+
     # Initialize Flask extensions.
     register_extensions(app)
 

@@ -20,6 +20,7 @@ import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { downloadCsv } from "@/lib/csvExport";
 import { Input } from "@/components/ui/input";
 import {
   useCreateStockCount,
@@ -149,18 +150,14 @@ function sortedItems(
   );
 }
 
-async function exportRecountExcel(
+function exportRecountCsv(
   count: StockCount,
   items: StockCountItem[],
-): Promise<void> {
-  const XLSX = await import("xlsx");
-
+): void {
   const showExpected =
     count.count_mode === "visible";
 
-  const metadata: Array<
-    [string, string]
-  > = [
+  const metadata: Array<[string, string]> = [
     ["Document", "Physical Recount Sheet"],
     ["Source Count", count.count_number],
     [
@@ -173,18 +170,9 @@ async function exportRecountExcel(
         ? "Blind"
         : "Visible",
     ],
-    [
-      "Source Snapshot",
-      dateTimeLabel(count.snapshot_at),
-    ],
-    [
-      "Generated",
-      new Date().toLocaleString(),
-    ],
-    [
-      "Selected Lines",
-      String(items.length),
-    ],
+    ["Source Snapshot", dateTimeLabel(count.snapshot_at)],
+    ["Generated", new Date().toLocaleString()],
+    ["Selected Lines", String(items.length)],
   ];
 
   const headers = [
@@ -194,80 +182,35 @@ async function exportRecountExcel(
     "Batch",
     "Expiry",
     "Counting UOM",
-    ...(showExpected
-      ? ["Expected Qty"]
-      : []),
+    ...(showExpected ? ["Expected Qty"] : []),
     "Recount Qty",
     "Notes",
   ];
 
-  const rows = sortedItems(items)
-    .map((item) => [
-      item.line_number,
-      item.product.internal_sku,
-      item.product.name,
-      batchLabel(item),
-      expiryLabel(item),
-      unitLabel(item),
-      ...(showExpected
-        ? [
-            quantityLabel(
-              item.expected_quantity,
-            ),
-          ]
-        : []),
-      "",
-      "",
-    ]);
+  const rows = sortedItems(items).map((item) => [
+    item.line_number,
+    item.product.internal_sku,
+    item.product.name,
+    batchLabel(item),
+    expiryLabel(item),
+    unitLabel(item),
+    ...(showExpected
+      ? [quantityLabel(item.expected_quantity)]
+      : []),
+    "",
+    "",
+  ]);
 
-  const worksheet =
-    XLSX.utils.aoa_to_sheet([
+  downloadCsv(
+    `${safeFilename(count.count_number)}-recount-sheet.csv`,
+    [
       ...metadata,
       [],
-      [
-        "Counter",
-        "",
-        "Signature",
-        "",
-        "Date",
-        "",
-      ],
+      ["Counter", "", "Signature", "", "Date", ""],
       [],
       headers,
       ...rows,
-    ]);
-
-  worksheet["!cols"] = [
-    { wch: 13 },
-    { wch: 18 },
-    { wch: 42 },
-    { wch: 18 },
-    { wch: 14 },
-    { wch: 18 },
-    ...(showExpected
-      ? [{ wch: 15 }]
-      : []),
-    { wch: 16 },
-    { wch: 30 },
-  ];
-
-  const workbook =
-    XLSX.utils.book_new();
-
-  XLSX.utils.book_append_sheet(
-    workbook,
-    worksheet,
-    "Recount Sheet",
-  );
-
-  XLSX.writeFile(
-    workbook,
-    `${safeFilename(
-      count.count_number,
-    )}-recount-sheet.xlsx`,
-    {
-      compression: true,
-    },
+    ],
   );
 }
 
@@ -950,17 +893,14 @@ export function StockCountRecountActions({
                 <Button
                   type="button"
                   onClick={() => {
-                    void exportRecountExcel(
-                      count,
-                      selectedItems,
-                    );
+                    exportRecountCsv(count, selectedItems);
                   }}
                   disabled={
                     selectedItems.length === 0
                   }
                 >
                   <FileSpreadsheet />
-                  Export Recount Excel
+                  Export Recount CSV
                 </Button>
               </div>
             </div>

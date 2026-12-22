@@ -54,6 +54,9 @@ import type {
   AdministrationUser,
 } from "@/features/administration/api/tenantAdministrationApi";
 
+const EMPTY_USERS: AdministrationUser[] = [];
+const EMPTY_PERMISSIONS: AdministrationPermission[] = [];
+
 function userDisplayName(
   user: AdministrationUser,
 ): string {
@@ -119,7 +122,7 @@ export function AdministrationUsersPage() {
     setManagePermissionsOpen,
   ] = useState(false);
 
-  const users = usersQuery.data ?? [];
+  const users = usersQuery.data ?? EMPTY_USERS;
 
   const filteredUsers = useMemo(() => {
     const query = search
@@ -175,7 +178,7 @@ export function AdministrationUsersPage() {
 
   const roles = rolesQuery.data ?? [];
   const permissions =
-    permissionsQuery.data ?? [];
+    permissionsQuery.data ?? EMPTY_PERMISSIONS;
 
   const permissionGroups = useMemo(() => {
     const groups = new Map<

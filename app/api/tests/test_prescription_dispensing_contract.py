@@ -215,9 +215,17 @@ def seed_reference_data():
                     timezone.utc
                 ),
             ),
+            UnitOfMeasure(
+                id="11111111-1111-4111-8111-111111111111",
+                tenant_id=TENANT_ID,
+                code="EA",
+                name="Each",
+                base_factor=Decimal("1"),
+            ),
             Product(
                 id=ORDINARY_PRODUCT_ID,
                 tenant_id=TENANT_ID,
+                unit_id="11111111-1111-4111-8111-111111111111",
                 internal_sku="ORS-001",
                 name="ORS Sachet",
                 default_sale_price=Decimal("10.00"),
@@ -229,6 +237,7 @@ def seed_reference_data():
             Product(
                 id=RX_PRODUCT_ID,
                 tenant_id=TENANT_ID,
+                unit_id="11111111-1111-4111-8111-111111111111",
                 internal_sku="AMOX-500",
                 name="Amoxicillin 500mg",
                 default_sale_price=Decimal("20.00"),
@@ -240,6 +249,7 @@ def seed_reference_data():
             Product(
                 id=SECOND_RX_PRODUCT_ID,
                 tenant_id=TENANT_ID,
+                unit_id="11111111-1111-4111-8111-111111111111",
                 internal_sku="AZITH-250",
                 name="Azithromycin 250mg",
                 default_sale_price=Decimal("30.00"),
@@ -351,6 +361,24 @@ def seed_reference_data():
             ),
         ]
     )
+    for product_id in (
+        ORDINARY_PRODUCT_ID,
+        RX_PRODUCT_ID,
+        SECOND_RX_PRODUCT_ID,
+    ):
+        db.session.add(
+            ProductUnit(
+                tenant_id=TENANT_ID,
+                product_id=product_id,
+                unit_id="11111111-1111-4111-8111-111111111111",
+                conversion_factor_to_base=Decimal("1"),
+                is_base=True,
+                can_sell=True,
+                can_receive=True,
+                is_active=True,
+            )
+        )
+
     db.session.commit()
 
 

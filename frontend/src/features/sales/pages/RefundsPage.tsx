@@ -4,7 +4,6 @@ import {
 } from "lucide-react";
 import {
   type FormEvent,
-  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -96,9 +95,12 @@ export function RefundsPage() {
     setSubmittedSaleLookup,
   ] = useState("");
   const [
-    quantities,
-    setQuantities,
-  ] = useState<Record<string, string>>({});
+    quantityState,
+    setQuantityState,
+  ] = useState<{
+    saleId: string;
+    values: Record<string, string>;
+  } | null>(null);
   const [
     reason,
     setReason,
@@ -112,6 +114,7 @@ export function RefundsPage() {
     setLastRefund,
   ] = useState<{
     id: string;
+    saleId: string;
     number: string;
     amount: string;
   } | null>(null);
@@ -126,11 +129,10 @@ export function RefundsPage() {
   const refundSale = useRefundSale();
   const sale: Sale | null = saleQuery.data ?? null;
   const currentShift = currentShiftQuery.data ?? null;
-
-  useEffect(() => {
-    setQuantities({});
-    setLastRefund(null);
-  }, [sale?.id]);
+  const quantities =
+    sale && quantityState?.saleId === sale.id
+      ? quantityState.values
+      : {};
 
   const refundableItems = useMemo(
     () =>
@@ -186,9 +188,16 @@ export function RefundsPage() {
     itemId: string,
     value: string,
   ) => {
-    setQuantities((current) => ({
-      ...current,
-      [itemId]: value,
+    if (!sale) {
+      return;
+    }
+
+    setQuantityState((current) => ({
+      saleId: sale.id,
+      values: {
+        ...(current?.saleId === sale.id ? current.values : {}),
+        [itemId]: value,
+      },
     }));
   };
 
@@ -212,10 +221,14 @@ export function RefundsPage() {
           toast.success("Refund recorded.");
           setLastRefund({
             id: refund.id,
+            saleId: sale.id,
             number: refund.refund_number,
             amount: refund.refund_total_amount,
           });
-          setQuantities({});
+          setQuantityState({
+            saleId: sale.id,
+            values: {},
+          });
           setConfirmationOpen(false);
           void saleQuery.refetch();
         },
@@ -248,7 +261,7 @@ export function RefundsPage() {
           </Alert>
         ) : null}
 
-        {lastRefund ? (
+        {lastRefund && lastRefund.saleId === sale?.id ? (
           <Alert>
             <AlertTitle>Refund recorded</AlertTitle>
             <AlertDescription>

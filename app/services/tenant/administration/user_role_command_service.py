@@ -201,6 +201,24 @@ class TenantAdministrationUserRoleCommandService:
                 removed_role_ids=(),
             )
 
+        if not bool(actor.is_owner):
+            delegated_permissions = frozenset(
+                str(permission.code)
+                for role in requested_roles
+                for permission in role.permissions
+                if getattr(permission, "code", None)
+            )
+
+            if not self.authorization.has_all_permissions(
+                actor,
+                delegated_permissions,
+                tenant_id=tenant_id,
+            ):
+                raise TenantAdministrationRoleAssignmentError(
+                    "A non-owner administrator may only delegate "
+                    "permissions they themselves possess."
+                )
+
         removed_role_metadata = self._role_metadata(
             tenant_id=tenant_id,
             role_ids=removed_role_ids,

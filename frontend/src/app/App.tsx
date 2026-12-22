@@ -9,22 +9,14 @@
  * ----------------
  * • Bootstrap the application router
  * • Render the route tree
- *
- * Infrastructure such as:
- *
- * • Theme
- * • React Query
- * • Authentication
- * • Shell state
- * • Notifications
- * • Global UI providers
- *
- * is composed by AppProvider.
- *
+ * • Provide a consistent fallback while lazy-loaded routes are loading
  * ============================================================================
  */
 
+import { Suspense } from "react";
 import { RouterProvider } from "react-router-dom";
+
+import { LoadingState } from "@/components/page/LoadingState";
 
 import { router } from "./router";
 
@@ -34,7 +26,18 @@ import { router } from "./router";
  */
 
 export function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <Suspense
+      fallback={
+        <LoadingState
+          title="Loading page..."
+          description="Please wait while the application loads."
+        />
+      }
+    >
+      <RouterProvider router={router} />
+    </Suspense>
+  );
 }
 
 export default App;

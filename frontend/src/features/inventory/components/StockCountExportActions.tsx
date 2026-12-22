@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useReactToPrint } from "react-to-print";
 import { Button } from "@/components/ui/button";
+import { downloadCsv } from "@/lib/csvExport";
 import {
   StockCountRecountActions,
 } from "@/features/inventory/components/StockCountRecountActions";
@@ -104,17 +105,13 @@ function safeFilename(
   );
 }
 
-async function exportStockCountExcel(
+function exportStockCountCsv(
   count: StockCount,
-): Promise<void> {
-  const XLSX = await import("xlsx");
-
+): void {
   const showExpected =
     count.count_mode === "visible";
 
-  const metadata: Array<
-    [string, string]
-  > = [
+  const metadata: Array<[string, string]> = [
     ["Document", "Physical Stock Count Sheet"],
     ["Count Number", count.count_number],
     [
@@ -133,18 +130,9 @@ async function exportStockCountExcel(
         ? "Blind"
         : "Visible",
     ],
-    [
-      "Snapshot",
-      dateTimeLabel(count.snapshot_at),
-    ],
-    [
-      "Started",
-      dateTimeLabel(count.started_at),
-    ],
-    [
-      "Generated",
-      new Date().toLocaleString(),
-    ],
+    ["Snapshot", dateTimeLabel(count.snapshot_at)],
+    ["Started", dateTimeLabel(count.started_at)],
+    ["Generated", new Date().toLocaleString()],
   ];
 
   const headers = [
@@ -154,19 +142,13 @@ async function exportStockCountExcel(
     "Batch",
     "Expiry",
     "Counting UOM",
-    ...(showExpected
-      ? ["Expected Qty"]
-      : []),
+    ...(showExpected ? ["Expected Qty"] : []),
     "Physical Qty",
     "Notes",
   ];
 
   const rows = [...count.items]
-    .sort(
-      (a, b) =>
-        a.line_number -
-        b.line_number,
-    )
+    .sort((a, b) => a.line_number - b.line_number)
     .map((item) => [
       item.line_number,
       item.product.internal_sku,
@@ -175,64 +157,22 @@ async function exportStockCountExcel(
       expiryLabel(item),
       unitLabel(item),
       ...(showExpected
-        ? [
-            quantityLabel(
-              item.expected_quantity,
-            ),
-          ]
+        ? [quantityLabel(item.expected_quantity)]
         : []),
       "",
       "",
     ]);
 
-  const worksheet =
-    XLSX.utils.aoa_to_sheet([
+  downloadCsv(
+    `${safeFilename(count.count_number)}-count-sheet.csv`,
+    [
       ...metadata,
       [],
-      [
-        "Counter",
-        "",
-        "Signature",
-        "",
-        "Date",
-        "",
-      ],
+      ["Counter", "", "Signature", "", "Date", ""],
       [],
       headers,
       ...rows,
-    ]);
-
-  worksheet["!cols"] = [
-    { wch: 8 },
-    { wch: 18 },
-    { wch: 42 },
-    { wch: 18 },
-    { wch: 14 },
-    { wch: 18 },
-    ...(showExpected
-      ? [{ wch: 15 }]
-      : []),
-    { wch: 16 },
-    { wch: 30 },
-  ];
-
-  const workbook =
-    XLSX.utils.book_new();
-
-  XLSX.utils.book_append_sheet(
-    workbook,
-    worksheet,
-    "Count Sheet",
-  );
-
-  XLSX.writeFile(
-    workbook,
-    `${safeFilename(
-      count.count_number,
-    )}-count-sheet.xlsx`,
-    {
-      compression: true,
-    },
+    ],
   );
 }
 
@@ -274,11 +214,11 @@ export function StockCountExportActions({
         type="button"
         variant="outline"
         onClick={() => {
-          void exportStockCountExcel(count);
+          exportStockCountCsv(count);
         }}
       >
         <FileSpreadsheet />
-        Export Excel
+        Export CSV
       </Button>
 
       <StockCountRecountActions

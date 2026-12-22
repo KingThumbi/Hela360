@@ -33,7 +33,7 @@ export {
 
 export type {
   AuthorizationContextValue,
-} from "./AuthorizationProvider";
+} from "./AuthorizationContext";
 
 export {
   QueryProvider,

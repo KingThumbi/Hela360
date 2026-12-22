@@ -1,3 +1,4 @@
+import { buttonVariants } from "@/components/ui/buttonVariants";
 import {
   Boxes,
   ClipboardList,
@@ -34,9 +35,7 @@ import {
 } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  buttonVariants,
-} from "@/components/ui/button";
+
 import {
   Dialog,
   DialogContent,

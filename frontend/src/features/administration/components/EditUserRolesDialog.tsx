@@ -2,11 +2,7 @@ import {
   ShieldCheck,
   ShieldPlus,
 } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -34,51 +30,38 @@ interface EditUserRolesDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+interface Role {
+  id: string;
+  name: string;
+  description?: string | null;
+  is_system: boolean;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
     : "Unable to update staff roles.";
 }
 
-export function EditUserRolesDialog({
-  open,
-  userId,
-  userName,
-  onOpenChange,
-}: EditUserRolesDialogProps) {
-  const rolesQuery = useAdministrationRoles();
-  const userRolesQuery =
-    useAdministrationUserRoles(userId);
+interface EditUserRolesFormProps {
+  userId: string;
+  roles: Role[];
+  initialRoleIds: string[];
+  onOpenChange: (open: boolean) => void;
+}
 
+function EditUserRolesForm({
+  userId,
+  roles,
+  initialRoleIds,
+  onOpenChange,
+}: EditUserRolesFormProps) {
   const replaceRoles =
     useReplaceAdministrationUserRoles();
 
   const [selectedRoleIds, setSelectedRoleIds] =
-    useState<string[]>([]);
+    useState<string[]>(() => [...initialRoleIds]);
   const [reason, setReason] = useState("");
-
-  const currentRoleIds = useMemo(
-    () =>
-      (userRolesQuery.data ?? []).map(
-        (role) => role.id,
-      ),
-    [userRolesQuery.data],
-  );
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    setSelectedRoleIds(currentRoleIds);
-    setReason("");
-  }, [
-    open,
-    userId,
-    currentRoleIds,
-  ]);
-
-  const roles = rolesQuery.data ?? [];
 
   const toggleRole = (roleId: string) => {
     setSelectedRoleIds((current) =>
@@ -89,10 +72,6 @@ export function EditUserRolesDialog({
   };
 
   const save = () => {
-    if (!userId) {
-      return;
-    }
-
     replaceRoles.mutate(
       {
         userId,
@@ -125,9 +104,131 @@ export function EditUserRolesDialog({
     );
   };
 
+  return (
+    <>
+      <div className="space-y-3">
+        {roles.map((role) => {
+          const checked =
+            selectedRoleIds.includes(role.id);
+
+          return (
+            <label
+              key={role.id}
+              className={[
+                "flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors",
+                checked
+                  ? "border-primary/40 bg-primary/5"
+                  : "hover:bg-muted/40",
+              ].join(" ")}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => toggleRole(role.id)}
+                className="mt-1 size-4 rounded border-border"
+              />
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">
+                    {role.name}
+                  </span>
+
+                  {role.is_system ? (
+                    <Badge variant="secondary">
+                      <ShieldCheck className="mr-1 size-3" />
+                      System role
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline">
+                      Tenant role
+                    </Badge>
+                  )}
+                </div>
+
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {role.description ||
+                    "No role description has been provided."}
+                </p>
+
+                {role.is_system ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Protected role. The backend applies
+                    owner-level safeguards to system-role
+                    assignment and removal.
+                  </p>
+                ) : null}
+              </div>
+            </label>
+          );
+        })}
+      </div>
+
+      <div className="space-y-2">
+        <label
+          htmlFor="role-change-reason"
+          className="text-sm font-medium"
+        >
+          Reason for change
+        </label>
+
+        <Input
+          id="role-change-reason"
+          value={reason}
+          onChange={(event) =>
+            setReason(event.target.value)
+          }
+          placeholder="Optional audit note"
+        />
+
+        <p className="text-xs text-muted-foreground">
+          This reason is retained with role assignment
+          provenance and audit history.
+        </p>
+      </div>
+
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onOpenChange(false)}
+          disabled={replaceRoles.isPending}
+        >
+          Cancel
+        </Button>
+
+        <Button
+          type="button"
+          onClick={save}
+          disabled={replaceRoles.isPending}
+        >
+          {replaceRoles.isPending
+            ? "Saving…"
+            : "Save roles"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+export function EditUserRolesDialog({
+  open,
+  userId,
+  userName,
+  onOpenChange,
+}: EditUserRolesDialogProps) {
+  const rolesQuery = useAdministrationRoles();
+  const userRolesQuery =
+    useAdministrationUserRoles(userId);
+
+  const roles = rolesQuery.data ?? [];
   const loading =
     rolesQuery.isLoading ||
     userRolesQuery.isLoading;
+
+  const hasError =
+    rolesQuery.isError ||
+    userRolesQuery.isError;
 
   return (
     <Dialog
@@ -155,124 +256,21 @@ export function EditUserRolesDialog({
           <div className="rounded-lg border bg-muted/30 p-6 text-sm text-muted-foreground">
             Loading available roles…
           </div>
-        ) : rolesQuery.isError ||
-          userRolesQuery.isError ? (
+        ) : hasError ? (
           <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4 text-sm">
             Unable to load role assignments.
           </div>
-        ) : (
-          <div className="space-y-3">
-            {roles.map((role) => {
-              const checked =
-                selectedRoleIds.includes(role.id);
-
-              return (
-                <label
-                  key={role.id}
-                  className={[
-                    "flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors",
-                    checked
-                      ? "border-primary/40 bg-primary/5"
-                      : "hover:bg-muted/40",
-                  ].join(" ")}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      toggleRole(role.id)
-                    }
-                    className="mt-1 size-4 rounded border-border"
-                  />
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">
-                        {role.name}
-                      </span>
-
-                      {role.is_system ? (
-                        <Badge variant="secondary">
-                          <ShieldCheck className="mr-1 size-3" />
-                          System role
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline">
-                          Tenant role
-                        </Badge>
-                      )}
-                    </div>
-
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {role.description ||
-                        "No role description has been provided."}
-                    </p>
-
-                    {role.is_system ? (
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Protected role. The backend applies
-                        owner-level safeguards to system-role
-                        assignment and removal.
-                      </p>
-                    ) : null}
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="space-y-2">
-          <label
-            htmlFor="role-change-reason"
-            className="text-sm font-medium"
-          >
-            Reason for change
-          </label>
-
-          <Input
-            id="role-change-reason"
-            value={reason}
-            onChange={(event) =>
-              setReason(event.target.value)
-            }
-            placeholder="Optional audit note"
+        ) : userId ? (
+          <EditUserRolesForm
+            key={userId}
+            userId={userId}
+            roles={roles}
+            initialRoleIds={(userRolesQuery.data ?? []).map(
+              (role) => role.id,
+            )}
+            onOpenChange={onOpenChange}
           />
-
-          <p className="text-xs text-muted-foreground">
-            This reason is retained with role assignment
-            provenance and audit history.
-          </p>
-        </div>
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              onOpenChange(false)
-            }
-            disabled={replaceRoles.isPending}
-          >
-            Cancel
-          </Button>
-
-          <Button
-            type="button"
-            onClick={save}
-            disabled={
-              !userId ||
-              loading ||
-              rolesQuery.isError ||
-              userRolesQuery.isError ||
-              replaceRoles.isPending
-            }
-          >
-            {replaceRoles.isPending
-              ? "Saving…"
-              : "Save roles"}
-          </Button>
-        </DialogFooter>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

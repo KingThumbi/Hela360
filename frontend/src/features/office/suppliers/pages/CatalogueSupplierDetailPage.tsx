@@ -1,3 +1,4 @@
+import { buttonVariants } from "@/components/ui/buttonVariants";
 import {
   ArrowLeft,
 } from "lucide-react";
@@ -20,9 +21,7 @@ import {
   PageTitle,
 } from "@/components/page";
 
-import {
-  buttonVariants,
-} from "@/components/ui/button";
+
 
 import {
   useOfficeCatalogueSupplier,

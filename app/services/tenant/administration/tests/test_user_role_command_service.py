@@ -96,6 +96,19 @@ def iam_state(app):
         )
         db.session.flush()
 
+        inventory_read_permission = Permission.query.filter_by(
+            code="inventory.read"
+        ).first()
+        if inventory_read_permission is None:
+            inventory_read_permission = Permission(
+                code="inventory.read",
+                name="Inventory Read",
+                module_code="inventory",
+                description="Read tenant inventory.",
+            )
+            db.session.add(inventory_read_permission)
+            db.session.flush()
+
         cashier_role = Role(
             tenant_id=tenant_a.id,
             code="cashier",
@@ -128,12 +141,22 @@ def iam_state(app):
             is_system=False,
         )
 
+        inventory_reader_role = Role(
+            tenant_id=tenant_a.id,
+            code="inventory-reader",
+            name="Inventory Reader",
+            description="Reads inventory and movement history.",
+            is_system=False,
+            permissions=[inventory_read_permission],
+        )
+
         db.session.add_all(
             [
                 cashier_role,
                 manager_role,
                 admin_role,
                 foreign_role,
+                inventory_reader_role,
             ]
         )
         db.session.flush()
@@ -160,6 +183,7 @@ def iam_state(app):
             "manager_role": str(manager_role.id),
             "admin_role": str(admin_role.id),
             "foreign_role": str(foreign_role.id),
+            "inventory_reader_role": str(inventory_reader_role.id),
         }
 
         db.session.rollback()
@@ -243,6 +267,61 @@ def test_replace_roles_rejects_cross_tenant_role(iam_state):
             role_ids=[iam_state["foreign_role"]],
             reason="Invalid cross-tenant role.",
         )
+
+
+def test_non_owner_cannot_delegate_unheld_custom_role_permissions(
+    iam_state,
+):
+    service, error_type = _service()
+
+    with pytest.raises(
+        error_type,
+        match="may only delegate permissions they themselves possess",
+    ):
+        service.replace_roles(
+            tenant_id=iam_state["tenant_a"],
+            actor_user_id=iam_state["actor"],
+            target_user_id=iam_state["cashier"],
+            role_ids=[iam_state["inventory_reader_role"]],
+            reason="Attempted to delegate inventory access.",
+        )
+
+    assignments = (
+        db.session.query(UserRole)
+        .filter(UserRole.user_id == iam_state["cashier"])
+        .all()
+    )
+    assert {str(item.role_id) for item in assignments} == {
+        iam_state["cashier_role"],
+    }
+
+
+def test_non_owner_can_delegate_custom_role_permissions_they_hold(
+    iam_state,
+):
+    db.session.add(
+        UserRole(
+            user_id=iam_state["actor"],
+            role_id=iam_state["inventory_reader_role"],
+            assigned_by_user_id=iam_state["owner"],
+            assignment_reason="Authorized delegated access.",
+        )
+    )
+    db.session.flush()
+
+    service, _ = _service()
+
+    result = service.replace_roles(
+        tenant_id=iam_state["tenant_a"],
+        actor_user_id=iam_state["actor"],
+        target_user_id=iam_state["cashier"],
+        role_ids=[iam_state["inventory_reader_role"]],
+        reason="Authorized inventory delegation.",
+    )
+
+    assert result.added_role_ids == (
+        iam_state["inventory_reader_role"],
+    )
 
 
 def test_non_owner_cannot_assign_system_role(iam_state):
@@ -400,6 +479,15 @@ def test_role_change_refreshes_target_authorization_context(
     calls = []
 
     class AuthorizationSpy:
+        def has_all_permissions(
+            self,
+            user,
+            permissions,
+            *,
+            tenant_id=None,
+        ):
+            return not permissions
+
         def refresh_context(
             self,
             user,

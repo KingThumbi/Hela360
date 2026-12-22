@@ -22,8 +22,8 @@ def _app() -> Flask:
 
     app.config.update(
         TESTING=True,
-        SECRET_KEY="test-secret-key",
-        JWT_SECRET_KEY="test-jwt-secret-key",
+        SECRET_KEY="hela360-platform-jwt-test-secret-key-2026",
+        JWT_SECRET_KEY="hela360-platform-jwt-test-signing-secret-2026",
         JWT_ALGORITHM="HS256",
         JWT_ISSUER="hela360-test",
         JWT_AUDIENCE="hela360-test-client",

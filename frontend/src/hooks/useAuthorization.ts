@@ -3,7 +3,7 @@ import { useContext } from "react";
 import {
   AuthorizationContext,
   type AuthorizationContextValue,
-} from "@/providers/AuthorizationProvider";
+} from "@/providers/AuthorizationContext";
 
 export function useAuthorization(): AuthorizationContextValue {
   const context = useContext(AuthorizationContext);
