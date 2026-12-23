@@ -59,6 +59,10 @@ export type {
   UpdateProductUnitRequest,
 } from "./update-product-unit-request";
 export type {
+  CreateProductCodeRequest,
+  UpdateProductCodeRequest,
+} from "./product-code-request";
+export type {
   ListProductsRequest,
 } from "./list-products-request";
 export type {

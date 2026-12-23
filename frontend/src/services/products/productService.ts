@@ -34,8 +34,10 @@ import type {
 
 import type {
   CreateProductRequest,
+  CreateProductCodeRequest,
   CreateProductUnitRequest,
   ListProductsRequest,
+  UpdateProductCodeRequest,
   UpdateProductRequest,
   UpdateProductUnitRequest,
 } from "@/types/requests";
@@ -520,6 +522,51 @@ class ProductService extends BaseService<
           "by-code",
           codeValue,
         ),
+        config,
+      );
+
+    return response.data.item;
+  }
+
+  async createProductCode(
+    productId: string | number,
+    payload: CreateProductCodeRequest,
+    config?: AxiosRequestConfig,
+  ): Promise<Product> {
+    const response =
+      await this.postRequest<ProductItemResponse>(
+        API_ENDPOINTS.PRODUCTS.CODES(productId),
+        payload,
+        config,
+      );
+
+    return response.data.item;
+  }
+
+  async updateProductCode(
+    productId: string | number,
+    codeId: string | number,
+    payload: UpdateProductCodeRequest,
+    config?: AxiosRequestConfig,
+  ): Promise<Product> {
+    const response =
+      await this.patchRequest<ProductItemResponse>(
+        API_ENDPOINTS.PRODUCTS.CODE(productId, codeId),
+        payload,
+        config,
+      );
+
+    return response.data.item;
+  }
+
+  async deleteProductCode(
+    productId: string | number,
+    codeId: string | number,
+    config?: AxiosRequestConfig,
+  ): Promise<Product> {
+    const response =
+      await this.deleteRequest<ProductItemResponse>(
+        API_ENDPOINTS.PRODUCTS.CODE(productId, codeId),
         config,
       );
 

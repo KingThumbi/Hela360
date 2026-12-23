@@ -1,6 +1,8 @@
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
+
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.errors import ValidationError
@@ -1322,6 +1324,380 @@ def get_product(product_id: str):
             "item": _serialize_product(product),
         }
     )
+
+
+def _resolve_product_code_unit_id(
+    *,
+    tenant_id: str,
+    product_id: str,
+    raw_product_unit_id,
+) -> str | None:
+    """Validate an optional sellable unit assignment for a product code."""
+
+    if raw_product_unit_id in (None, ""):
+        return None
+
+    product_unit_id = str(raw_product_unit_id).strip()
+    if not product_unit_id:
+        return None
+
+    product_unit = ProductUnit.query.filter_by(
+        id=product_unit_id,
+        tenant_id=tenant_id,
+        product_id=product_id,
+        is_active=True,
+        can_sell=True,
+    ).first()
+
+    if product_unit is None:
+        raise ValueError(
+            "Selected product unit is not an active, sellable unit "
+            "belonging to this product."
+        )
+
+    return str(product_unit.id)
+
+
+def _get_product_for_code_management(
+    *,
+    product_id: str,
+    tenant_id: str,
+) -> Product | None:
+    return Product.query.filter_by(
+        id=product_id,
+        tenant_id=tenant_id,
+    ).first()
+
+
+@bp.post("/products/<product_id>/codes")
+@require_permission("products.edit")
+def create_product_code(product_id: str):
+    """Add an optional tenant-owned identifier to an existing product."""
+
+    identity = _current_identity()
+    tenant_id = identity.tenant_id
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return _json_error("A product code object is required.", 400)
+
+    product = _get_product_for_code_management(
+        product_id=product_id,
+        tenant_id=tenant_id,
+    )
+    if product is None:
+        return _json_error("Product not found.", 404)
+
+    raw_code_type = data.get("code_type")
+    raw_code_value = data.get("code_value")
+    if not isinstance(raw_code_type, str):
+        return _json_error("code_type must be a string.", 400)
+    if not isinstance(raw_code_value, str):
+        return _json_error("code_value must be a string.", 400)
+
+    code_type = raw_code_type.strip()
+    code_value = raw_code_value.strip()
+    is_primary = data.get("is_primary", False)
+
+    if not code_type or len(code_type) > 20:
+        return _json_error(
+            "code_type is required and must not exceed 20 characters.",
+            400,
+        )
+    if not code_value or len(code_value) > 200:
+        return _json_error(
+            "code_value is required and must not exceed 200 characters.",
+            400,
+        )
+    if not isinstance(is_primary, bool):
+        return _json_error("is_primary must be a boolean.", 400)
+
+    duplicate = ProductCode.query.filter_by(
+        tenant_id=tenant_id,
+        code_value=code_value,
+    ).first()
+    if duplicate is not None:
+        return _json_error(
+            f"Product code already exists: {code_value}",
+            409,
+        )
+
+    try:
+        product_unit_id = _resolve_product_code_unit_id(
+            tenant_id=tenant_id,
+            product_id=product.id,
+            raw_product_unit_id=data.get("product_unit_id"),
+        )
+
+        has_primary = ProductCode.query.filter_by(
+            tenant_id=tenant_id,
+            product_id=product.id,
+            is_primary=True,
+        ).first() is not None
+        make_primary = is_primary or not has_primary
+
+        if make_primary:
+            ProductCode.query.filter_by(
+                tenant_id=tenant_id,
+                product_id=product.id,
+                is_primary=True,
+            ).update(
+                {ProductCode.is_primary: False},
+                synchronize_session=False,
+            )
+
+        db.session.add(
+            ProductCode(
+                tenant_id=tenant_id,
+                product_id=product.id,
+                product_unit_id=product_unit_id,
+                code_type=code_type,
+                code_value=code_value,
+                is_primary=make_primary,
+                generated_by_system=False,
+            )
+        )
+        db.session.flush()
+        db.session.commit()
+
+    except ValueError as exc:
+        db.session.rollback()
+        return _json_error(str(exc), 400)
+    except IntegrityError:
+        db.session.rollback()
+        return _json_error(
+            f"Product code already exists: {code_value}",
+            409,
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Unexpected error adding product code.")
+        return _json_error("Failed to add product code.", 500)
+
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Product code added.",
+            "item": _serialize_product(product),
+        }
+    ), 201
+
+
+@bp.patch("/products/<product_id>/codes/<code_id>")
+@require_permission("products.edit")
+def update_product_code(product_id: str, code_id: str):
+    """Update one identifier without changing product or stock data."""
+
+    identity = _current_identity()
+    tenant_id = identity.tenant_id
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict) or not data:
+        return _json_error("A product code update object is required.", 400)
+
+    product = _get_product_for_code_management(
+        product_id=product_id,
+        tenant_id=tenant_id,
+    )
+    if product is None:
+        return _json_error("Product not found.", 404)
+
+    code = ProductCode.query.filter_by(
+        id=code_id,
+        tenant_id=tenant_id,
+        product_id=product.id,
+    ).first()
+    if code is None:
+        return _json_error("Product code not found.", 404)
+
+    allowed_fields = {
+        "code_type",
+        "code_value",
+        "product_unit_id",
+        "is_primary",
+    }
+    unsupported = sorted(set(data) - allowed_fields)
+    if unsupported:
+        return _json_error(
+            "Unsupported product code fields: " + ", ".join(unsupported) + ".",
+            400,
+        )
+
+    new_type = code.code_type
+    if "code_type" in data:
+        raw_code_type = data.get("code_type")
+        if not isinstance(raw_code_type, str):
+            return _json_error("code_type must be a string.", 400)
+        new_type = raw_code_type.strip()
+        if not new_type or len(new_type) > 20:
+            return _json_error(
+                "code_type is required and must not exceed 20 characters.",
+                400,
+            )
+
+    new_value = code.code_value
+    if "code_value" in data:
+        raw_code_value = data.get("code_value")
+        if not isinstance(raw_code_value, str):
+            return _json_error("code_value must be a string.", 400)
+        new_value = raw_code_value.strip()
+        if not new_value or len(new_value) > 200:
+            return _json_error(
+                "code_value is required and must not exceed 200 characters.",
+                400,
+            )
+        duplicate = ProductCode.query.filter(
+            ProductCode.tenant_id == tenant_id,
+            ProductCode.code_value == new_value,
+            ProductCode.id != code.id,
+        ).first()
+        if duplicate is not None:
+            return _json_error(
+                f"Product code already exists: {new_value}",
+                409,
+            )
+
+    if "is_primary" in data and not isinstance(data["is_primary"], bool):
+        return _json_error("is_primary must be a boolean.", 400)
+
+    was_primary = code.is_primary
+
+    try:
+        if "product_unit_id" in data:
+            raw_unit_id = data.get("product_unit_id")
+            submitted_unit_id = (
+                str(raw_unit_id).strip()
+                if raw_unit_id not in (None, "")
+                else None
+            )
+            existing_unit_id = (
+                str(code.product_unit_id)
+                if code.product_unit_id is not None
+                else None
+            )
+
+            # Preserve an unchanged existing assignment, even if its unit
+            # has since become inactive or non-sellable.
+            if submitted_unit_id != existing_unit_id:
+                code.product_unit_id = _resolve_product_code_unit_id(
+                    tenant_id=tenant_id,
+                    product_id=product.id,
+                    raw_product_unit_id=raw_unit_id,
+                )
+
+        code.code_type = new_type
+        code.code_value = new_value
+
+        if data.get("is_primary") is True:
+            ProductCode.query.filter(
+                ProductCode.tenant_id == tenant_id,
+                ProductCode.product_id == product.id,
+                ProductCode.id != code.id,
+                ProductCode.is_primary.is_(True),
+            ).update(
+                {ProductCode.is_primary: False},
+                synchronize_session=False,
+            )
+            code.is_primary = True
+        elif data.get("is_primary") is False:
+            code.is_primary = False
+            if was_primary:
+                replacement = (
+                    ProductCode.query.filter(
+                        ProductCode.tenant_id == tenant_id,
+                        ProductCode.product_id == product.id,
+                        ProductCode.id != code.id,
+                    )
+                    .order_by(ProductCode.created_at.asc(), ProductCode.id.asc())
+                    .first()
+                )
+                if replacement is not None:
+                    replacement.is_primary = True
+                else:
+                    # A product with one remaining code must retain a primary.
+                    code.is_primary = True
+
+        db.session.flush()
+        db.session.commit()
+
+    except ValueError as exc:
+        db.session.rollback()
+        return _json_error(str(exc), 400)
+    except IntegrityError:
+        db.session.rollback()
+        return _json_error(
+            f"Product code already exists: {new_value}",
+            409,
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Unexpected error updating product code.")
+        return _json_error("Failed to update product code.", 500)
+
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Product code updated.",
+            "item": _serialize_product(product),
+        }
+    ), 200
+
+
+@bp.delete("/products/<product_id>/codes/<code_id>")
+@require_permission("products.edit")
+def delete_product_code(product_id: str, code_id: str):
+    """Remove one identifier, promoting a remaining code when necessary."""
+
+    identity = _current_identity()
+    tenant_id = identity.tenant_id
+
+    product = _get_product_for_code_management(
+        product_id=product_id,
+        tenant_id=tenant_id,
+    )
+    if product is None:
+        return _json_error("Product not found.", 404)
+
+    code = ProductCode.query.filter_by(
+        id=code_id,
+        tenant_id=tenant_id,
+        product_id=product.id,
+    ).first()
+    if code is None:
+        return _json_error("Product code not found.", 404)
+
+    was_primary = code.is_primary
+
+    try:
+        db.session.delete(code)
+        db.session.flush()
+
+        if was_primary:
+            replacement = (
+                ProductCode.query.filter_by(
+                    tenant_id=tenant_id,
+                    product_id=product.id,
+                )
+                .order_by(ProductCode.created_at.asc(), ProductCode.id.asc())
+                .first()
+            )
+            if replacement is not None:
+                replacement.is_primary = True
+
+        db.session.commit()
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Unexpected error removing product code.")
+        return _json_error("Failed to remove product code.", 500)
+
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Product code removed.",
+            "item": _serialize_product(product),
+        }
+    ), 200
 
 
 @bp.get("/products/<product_id>/units")
