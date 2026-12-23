@@ -2614,3 +2614,397 @@ def test_product_history_returns_current_product_units(client):
         "10.000000"
     )
     assert units[0]["sale_price"] == "120.00"
+
+def test_create_product_code_adds_primary_code_to_existing_product(client):
+    product = add_product(
+        "tenant-1",
+        "CODE-CREATE-001",
+        "Barcode Product",
+    )
+    db.session.commit()
+
+    response = client.post(
+        f"/api/products/{product.id}/codes",
+        json={
+            "code_type": "barcode",
+            "code_value": "0123456789012",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json["ok"] is True
+    codes = response.json["item"]["codes"]
+    assert len(codes) == 1
+    assert codes[0]["code_type"] == "barcode"
+    assert codes[0]["code_value"] == "0123456789012"
+    assert codes[0]["is_primary"] is True
+
+    db.session.expire_all()
+    persisted = db.session.get(Product, product.id)
+    assert persisted is not None
+    assert persisted.name == "Barcode Product"
+
+
+def test_create_product_code_rejects_duplicate_in_same_tenant(client):
+    first = add_product("tenant-1", "CODE-DUP-001", "First Product")
+    second = add_product("tenant-1", "CODE-DUP-002", "Second Product")
+    db.session.add(
+        ProductCode(
+            tenant_id="tenant-1",
+            product_id=first.id,
+            code_type="barcode",
+            code_value="DUPLICATE-BC",
+            is_primary=True,
+            generated_by_system=False,
+        )
+    )
+    db.session.commit()
+
+    response = client.post(
+        f"/api/products/{second.id}/codes",
+        json={"code_type": "barcode", "code_value": "DUPLICATE-BC"},
+    )
+
+    assert response.status_code == 409
+    assert response.json["ok"] is False
+
+
+def test_create_product_code_rejects_product_unit_from_another_product(client):
+    unit = UnitOfMeasure(
+        id="code-unit-box",
+        tenant_id="tenant-1",
+        code="BOX",
+        name="Box",
+    )
+    first = add_product("tenant-1", "CODE-UNIT-001", "First Product")
+    second = add_product("tenant-1", "CODE-UNIT-002", "Second Product")
+    product_unit = ProductUnit(
+        id="code-product-unit-box",
+        tenant_id="tenant-1",
+        product_id=first.id,
+        unit_id=unit.id,
+        conversion_factor_to_base=Decimal("1.000000"),
+        is_base=True,
+        can_sell=True,
+        can_receive=True,
+        is_active=True,
+    )
+    db.session.add_all([unit, product_unit])
+    db.session.commit()
+
+    response = client.post(
+        f"/api/products/{second.id}/codes",
+        json={
+            "code_type": "barcode",
+            "code_value": "UNIT-BOUNDARY-001",
+            "product_unit_id": product_unit.id,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json["ok"] is False
+
+
+def test_product_code_update_changes_value_and_primary_code(client):
+    product = add_product("tenant-1", "CODE-UPDATE-001", "Update Product")
+    first = ProductCode(
+        tenant_id="tenant-1",
+        product_id=product.id,
+        code_type="barcode",
+        code_value="OLD-BC-001",
+        is_primary=True,
+        generated_by_system=False,
+    )
+    second = ProductCode(
+        tenant_id="tenant-1",
+        product_id=product.id,
+        code_type="barcode",
+        code_value="OLD-BC-002",
+        is_primary=False,
+        generated_by_system=False,
+    )
+    db.session.add_all([first, second])
+    db.session.commit()
+
+    response = client.patch(
+        f"/api/products/{product.id}/codes/{second.id}",
+        json={
+            "code_value": "NEW-BC-002",
+            "is_primary": True,
+        },
+    )
+
+    assert response.status_code == 200
+    codes = response.json["item"]["codes"]
+    by_id = {item["id"]: item for item in codes}
+    assert by_id[second.id]["code_value"] == "NEW-BC-002"
+    assert by_id[second.id]["is_primary"] is True
+    assert by_id[first.id]["is_primary"] is False
+
+
+
+def test_product_code_update_preserves_existing_inactive_unit_assignment(
+    client,
+):
+    product, _, assigned_unit = _add_product_with_base_unit(
+        product_id="barcode-inactive-unit-product",
+    )
+
+    other_uom = _add_unit(
+        unit_id="barcode-inactive-other-uom",
+        code="BARCODE-INACTIVE-OTHER",
+        name="Other Pack",
+    )
+    other_inactive_unit = ProductUnit(
+        id="barcode-inactive-other-unit",
+        tenant_id="tenant-1",
+        product_id=product.id,
+        unit_id=other_uom.id,
+        conversion_factor_to_base=Decimal("10"),
+        is_base=False,
+        can_sell=True,
+        can_receive=True,
+        is_active=False,
+    )
+
+    assigned_unit.is_active = False
+
+    code = ProductCode(
+        tenant_id="tenant-1",
+        product_id=product.id,
+        product_unit_id=assigned_unit.id,
+        code_type="barcode",
+        code_value="INACTIVE-UNIT-OLD-BC",
+        is_primary=True,
+        generated_by_system=False,
+    )
+
+    db.session.add_all([other_inactive_unit, code])
+    db.session.commit()
+
+    update_existing_response = client.patch(
+        f"/api/products/{product.id}/codes/{code.id}",
+        json={
+            "code_value": "INACTIVE-UNIT-NEW-BC",
+            "product_unit_id": assigned_unit.id,
+        },
+    )
+
+    assert update_existing_response.status_code == 200
+    updated_code = update_existing_response.json["item"]["codes"][0]
+    assert updated_code["code_value"] == "INACTIVE-UNIT-NEW-BC"
+    assert updated_code["product_unit_id"] == assigned_unit.id
+
+    change_assignment_response = client.patch(
+        f"/api/products/{product.id}/codes/{code.id}",
+        json={
+            "product_unit_id": other_inactive_unit.id,
+        },
+    )
+
+    assert change_assignment_response.status_code == 400
+
+    db.session.expire_all()
+    persisted_code = db.session.get(ProductCode, code.id)
+    assert persisted_code.product_unit_id == assigned_unit.id
+    assert persisted_code.code_value == "INACTIVE-UNIT-NEW-BC"
+
+def test_product_code_delete_promotes_remaining_code(client):
+    product = add_product("tenant-1", "CODE-DELETE-001", "Delete Product")
+    primary = ProductCode(
+        tenant_id="tenant-1",
+        product_id=product.id,
+        code_type="barcode",
+        code_value="PRIMARY-BC",
+        is_primary=True,
+        generated_by_system=False,
+    )
+    secondary = ProductCode(
+        tenant_id="tenant-1",
+        product_id=product.id,
+        code_type="barcode",
+        code_value="SECONDARY-BC",
+        is_primary=False,
+        generated_by_system=False,
+    )
+    db.session.add_all([primary, secondary])
+    db.session.commit()
+
+    response = client.delete(
+        f"/api/products/{product.id}/codes/{primary.id}"
+    )
+
+    assert response.status_code == 200
+    codes = response.json["item"]["codes"]
+    assert len(codes) == 1
+    assert codes[0]["id"] == secondary.id
+    assert codes[0]["is_primary"] is True
+
+
+def test_product_code_routes_are_tenant_and_product_scoped(client):
+    product = add_product("tenant-2", "CODE-OTHER-001", "Other Tenant Product")
+    code = ProductCode(
+        tenant_id="tenant-2",
+        product_id=product.id,
+        code_type="barcode",
+        code_value="OTHER-TENANT-BC",
+        is_primary=True,
+        generated_by_system=False,
+    )
+    db.session.add(code)
+    db.session.commit()
+
+    create_response = client.post(
+        f"/api/products/{product.id}/codes",
+        json={"code_type": "barcode", "code_value": "SHOULD-NOT-CREATE"},
+    )
+    update_response = client.patch(
+        f"/api/products/{product.id}/codes/{code.id}",
+        json={"code_value": "SHOULD-NOT-UPDATE"},
+    )
+    delete_response = client.delete(
+        f"/api/products/{product.id}/codes/{code.id}"
+    )
+
+    assert create_response.status_code == 404
+    assert update_response.status_code == 404
+    assert delete_response.status_code == 404
+
+    db.session.expire_all()
+    persisted_code = db.session.get(ProductCode, code.id)
+    assert persisted_code is not None
+    assert persisted_code.code_value == "OTHER-TENANT-BC"
+
+
+def test_product_code_update_rejects_duplicate_value(client):
+    first = add_product("tenant-1", "CODE-DUP-UPD-001", "First")
+    second = add_product("tenant-1", "CODE-DUP-UPD-002", "Second")
+    first_code = ProductCode(
+        tenant_id="tenant-1",
+        product_id=first.id,
+        code_type="barcode",
+        code_value="EXISTING-BC",
+        is_primary=True,
+        generated_by_system=False,
+    )
+    second_code = ProductCode(
+        tenant_id="tenant-1",
+        product_id=second.id,
+        code_type="barcode",
+        code_value="SECOND-BC",
+        is_primary=True,
+        generated_by_system=False,
+    )
+    db.session.add_all([first_code, second_code])
+    db.session.commit()
+
+    response = client.patch(
+        f"/api/products/{second.id}/codes/{second_code.id}",
+        json={"code_value": "EXISTING-BC"},
+    )
+
+    assert response.status_code == 409
+    db.session.expire_all()
+    persisted = db.session.get(ProductCode, second_code.id)
+    assert persisted is not None
+    assert persisted.code_value == "SECOND-BC"
+
+def test_product_code_cannot_be_demoted_when_it_is_the_only_code(client):
+    product = add_product(
+        "tenant-1",
+        "CODE-SOLE-PRIMARY-001",
+        "Sole Primary Product",
+    )
+    code = ProductCode(
+        tenant_id="tenant-1",
+        product_id=product.id,
+        code_type="barcode",
+        code_value="SOLE-PRIMARY-BC",
+        is_primary=True,
+        generated_by_system=False,
+    )
+    db.session.add(code)
+    db.session.commit()
+
+    response = client.patch(
+        f"/api/products/{product.id}/codes/{code.id}",
+        json={"is_primary": False},
+    )
+
+    assert response.status_code == 200
+    codes = response.json["item"]["codes"]
+    assert len(codes) == 1
+    assert codes[0]["id"] == code.id
+    assert codes[0]["is_primary"] is True
+
+@pytest.mark.parametrize(
+    ("field", "invalid_value"),
+    [
+        ("code_type", 123),
+        ("code_value", 123),
+    ],
+)
+def test_create_product_code_rejects_non_string_fields(
+    client, field, invalid_value
+):
+    product = add_product(
+        "tenant-1",
+        f"CODE-NONSTRING-CREATE-{field}",
+        "Non-string Create Product",
+    )
+    db.session.commit()
+
+    payload = {
+        "code_type": "barcode",
+        "code_value": "NONSTRING-CREATE-BC",
+    }
+    payload[field] = invalid_value
+
+    response = client.post(
+        f"/api/products/{product.id}/codes",
+        json=payload,
+    )
+
+    assert response.status_code == 400
+    assert response.json["ok"] is False
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid_value"),
+    [
+        ("code_type", 123),
+        ("code_value", 123),
+    ],
+)
+def test_update_product_code_rejects_non_string_fields(
+    client, field, invalid_value
+):
+    product = add_product(
+        "tenant-1",
+        f"CODE-NONSTRING-UPDATE-{field}",
+        "Non-string Update Product",
+    )
+    code = ProductCode(
+        tenant_id="tenant-1",
+        product_id=product.id,
+        code_type="barcode",
+        code_value=f"NONSTRING-UPDATE-{field}",
+        is_primary=True,
+        generated_by_system=False,
+    )
+    db.session.add(code)
+    db.session.commit()
+
+    response = client.patch(
+        f"/api/products/{product.id}/codes/{code.id}",
+        json={field: invalid_value},
+    )
+
+    assert response.status_code == 400
+    assert response.json["ok"] is False
+
+    db.session.expire_all()
+    persisted = db.session.get(ProductCode, code.id)
+    assert persisted is not None
+    assert persisted.code_type == "barcode"
+    assert persisted.code_value == f"NONSTRING-UPDATE-{field}"
