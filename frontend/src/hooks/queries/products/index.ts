@@ -104,3 +104,7 @@ export {
 export {
   useProductStockCountVarianceTrend,
 } from "./useProductStockCountVarianceTrend";
+
+export {
+  useManageProductCodes,
+} from "./useManageProductCodes";

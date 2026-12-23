@@ -43,6 +43,7 @@ import {
 import {
   useProductTaxCodes,
 } from "@/hooks/queries/products";
+import { ProductCodesManager } from "./ProductCodesManager";
 
 import type {
   Product,
@@ -328,6 +329,14 @@ export function ProductEditDialog({
             state are managed separately.
           </DialogDescription>
         </DialogHeader>
+
+        {product ? (
+          <ProductCodesManager
+            key={product.id}
+            product={product}
+            disabled={isSubmitting}
+          />
+        ) : null}
 
         <form
           id="product-edit-form"

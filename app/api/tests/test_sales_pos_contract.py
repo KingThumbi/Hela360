@@ -8,12 +8,17 @@ import pytest
 from flask import Flask
 
 from app.api.errors import register_error_handlers
-from app.api.sales import bp as sales_bp
+from app.api.sales import (
+    bp as sales_bp,
+    build_sale_item,
+    resolve_product,
+)
 from app.extensions import db
 from app.models import (
     Branch,
     PaymentMethod,
     Product,
+    ProductCode,
     ProductUnit,
     Sale,
     SaleItem,
@@ -55,6 +60,7 @@ def app_context():
         UnitOfMeasure.__table__.create(db.engine)
         Product.__table__.create(db.engine)
         ProductUnit.__table__.create(db.engine)
+        ProductCode.__table__.create(db.engine)
         Warehouse.__table__.create(db.engine)
         Till.__table__.create(db.engine)
         TillShift.__table__.create(db.engine)
@@ -98,6 +104,79 @@ def app_context():
                     tenant_id="tenant-1",
                     internal_sku="SKU-001",
                     name="Paracetamol",
+                    default_sale_price=Decimal("10.00"),
+                ),
+                UnitOfMeasure(
+                    id="unit-tablet",
+                    tenant_id="tenant-1",
+                    code="TAB",
+                    name="Tablet",
+                    base_factor=Decimal("1"),
+                ),
+                UnitOfMeasure(
+                    id="unit-box",
+                    tenant_id="tenant-1",
+                    code="BOX",
+                    name="Box",
+                    base_factor=Decimal("10"),
+                ),
+                ProductUnit(
+                    id="product-unit-tablet",
+                    tenant_id="tenant-1",
+                    product_id="product-1",
+                    unit_id="unit-tablet",
+                    conversion_factor_to_base=Decimal("1"),
+                    is_base=True,
+                    can_sell=True,
+                    can_receive=True,
+                    sale_price=None,
+                    minimum_sale_price=None,
+                    is_active=True,
+                ),
+                ProductUnit(
+                    id="product-unit-box",
+                    tenant_id="tenant-1",
+                    product_id="product-1",
+                    unit_id="unit-box",
+                    conversion_factor_to_base=Decimal("10"),
+                    is_base=False,
+                    can_sell=True,
+                    can_receive=True,
+                    sale_price=Decimal("80.00"),
+                    minimum_sale_price=Decimal("70.00"),
+                    is_active=True,
+                ),
+                ProductCode(
+                    id="product-code-box",
+                    tenant_id="tenant-1",
+                    product_id="product-1",
+                    product_unit_id="product-unit-box",
+                    code_type="barcode",
+                    code_value="6001234567890",
+                    is_primary=True,
+                    generated_by_system=False,
+                ),
+                Tenant(
+                    id="tenant-2",
+                    legal_name="Tenant 2",
+                    display_name="Tenant 2",
+                ),
+                Product(
+                    id="product-2",
+                    tenant_id="tenant-2",
+                    internal_sku="SKU-OTHER",
+                    name="Other Tenant Product",
+                    default_sale_price=Decimal("15.00"),
+                ),
+                ProductCode(
+                    id="product-code-other",
+                    tenant_id="tenant-2",
+                    product_id="product-2",
+                    product_unit_id=None,
+                    code_type="barcode",
+                    code_value="6999999999999",
+                    is_primary=True,
+                    generated_by_system=False,
                 ),
                 Warehouse(
                     id="warehouse-1",
@@ -136,6 +215,7 @@ def app_context():
         TillShift.__table__.drop(db.engine)
         Till.__table__.drop(db.engine)
         Warehouse.__table__.drop(db.engine)
+        ProductCode.__table__.drop(db.engine)
         ProductUnit.__table__.drop(db.engine)
         Product.__table__.drop(db.engine)
         UnitOfMeasure.__table__.drop(db.engine)
@@ -391,3 +471,95 @@ def test_sales_refund_route_enforces_branch_isolation(client):
         "ok": False,
         "error": "You cannot refund sales from another branch.",
     }
+
+
+def test_pos_barcode_selects_assigned_pack_unit_and_pack_price(
+    app_context,
+):
+    item, calculated = build_sale_item(
+        "tenant-1",
+        {
+            "barcode": "6001234567890",
+            "quantity": "2",
+            # A conflicting UI unit must not override the scanned pack.
+            "product_unit_id": "product-unit-tablet",
+        },
+        dispensing_service=SimpleNamespace(
+            require_context_for_product=lambda **kwargs: None,
+        ),
+    )
+
+    assert item.product_id == "product-1"
+    assert item.product_unit_id == "product-unit-box"
+    assert item.unit_code_snapshot == "BOX"
+    assert item.conversion_factor_to_base == Decimal("10.000000")
+    assert item.quantity == Decimal("2.0000")
+    assert item.base_quantity == Decimal("20.0000")
+    assert item.unit_price == Decimal("80.00")
+    assert calculated["line_subtotal"] == Decimal("160.00")
+
+
+def test_pos_product_without_barcode_still_uses_base_unit(
+    app_context,
+):
+    item, calculated = build_sale_item(
+        "tenant-1",
+        {
+            "product_id": "product-1",
+            "quantity": "3",
+        },
+        dispensing_service=SimpleNamespace(
+            require_context_for_product=lambda **kwargs: None,
+        ),
+    )
+
+    assert item.product_id == "product-1"
+    assert item.product_unit_id == "product-unit-tablet"
+    assert item.unit_code_snapshot == "TAB"
+    assert item.base_quantity == Decimal("3.0000")
+    assert item.unit_price == Decimal("10.00")
+    assert calculated["line_subtotal"] == Decimal("30.00")
+
+
+def test_pos_barcode_resolution_is_tenant_scoped(
+    app_context,
+):
+    with pytest.raises(ValueError, match="Product not found for barcode"):
+        resolve_product(
+            "tenant-1",
+            {"barcode": "6999999999999"},
+        )
+
+def test_pos_product_level_barcode_allows_explicit_selling_unit(app_context):
+    db.session.add(
+        ProductCode(
+            id="product-code-product-level",
+            tenant_id="tenant-1",
+            product_id="product-1",
+            product_unit_id=None,
+            code_type="barcode",
+            code_value="6000000000001",
+            is_primary=False,
+            generated_by_system=False,
+        )
+    )
+    db.session.commit()
+
+    item, calculated = build_sale_item(
+        "tenant-1",
+        {
+            "barcode": "6000000000001",
+            "product_unit_id": "product-unit-box",
+            "quantity": "2",
+        },
+        dispensing_service=SimpleNamespace(
+            require_context_for_product=lambda **kwargs: None,
+        ),
+    )
+
+    assert item.product_id == "product-1"
+    assert item.product_unit_id == "product-unit-box"
+    assert item.unit_code_snapshot == "BOX"
+    assert item.base_quantity == Decimal("20.0000")
+    assert item.unit_price == Decimal("80.00")
+    assert calculated["line_subtotal"] == Decimal("160.00")
