@@ -419,6 +419,13 @@ def list_products():
                 Product.internal_sku.ilike(like),
                 Product.generic_name.ilike(like),
                 Product.supplier_sku.ilike(like),
+                Product.id.in_(
+                    db.session.query(ProductCode.product_id).filter(
+                        ProductCode.tenant_id == tenant_id,
+                        ProductCode.code_type == "barcode",
+                        ProductCode.code_value.ilike(like),
+                    )
+                ),
             )
         )
 

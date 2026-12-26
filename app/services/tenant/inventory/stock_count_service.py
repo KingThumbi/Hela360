@@ -19,6 +19,7 @@ from app.models import (
     InventoryBatch,
     InventoryMovement,
     Product,
+    ProductCode,
     StockBalance,
     StockAdjustment,
     StockCount,
@@ -1349,6 +1350,36 @@ class StockCountService:
             .filter(Warehouse.id == count.warehouse_id)
             .first()
         )
+        items = self._item_context(str(count.id))
+        scope_products = self._scope_product_context(str(count.id))
+        product_ids = {
+            str(row[1].id) for row in items
+        } | {
+            str(row[1].id) for row in scope_products
+        }
+
+        barcode_rows = (
+            self.session.query(
+                ProductCode.product_id,
+                ProductCode.code_value,
+            )
+            .filter(
+                ProductCode.tenant_id == str(count.tenant_id),
+                ProductCode.code_type == "barcode",
+                ProductCode.product_id.in_(product_ids),
+            )
+            .order_by(ProductCode.code_value.asc())
+            .all()
+            if product_ids
+            else []
+        )
+
+        product_barcodes: dict[str, list[str]] = {}
+        for product_id, code_value in barcode_rows:
+            product_barcodes.setdefault(str(product_id), []).append(
+                str(code_value)
+            )
+
         return {
             "warehouse": warehouse,
             "started_by": self._user_context(count.started_by),
@@ -1361,10 +1392,9 @@ class StockCountService:
             "recounts": self._recount_children_context(
                 count
             ),
-            "items": self._item_context(str(count.id)),
-            "scope_products": self._scope_product_context(
-                str(count.id)
-            ),
+            "items": items,
+            "scope_products": scope_products,
+            "product_barcodes": product_barcodes,
             "adjustment": self._adjustment_for_count(
                 tenant_id=str(count.tenant_id),
                 count_id=str(count.id),

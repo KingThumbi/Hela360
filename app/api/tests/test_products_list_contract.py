@@ -330,6 +330,62 @@ def test_product_list_search_matches_supported_fields(client):
     assert response.json["items"][0]["internal_sku"] == "SKU-001"
 
 
+def test_product_list_search_matches_barcodes_without_duplicates(client):
+    product = add_product("tenant-1", "SKU-BAR", "Barcode Product")
+    db.session.add_all([
+        ProductCode(
+            tenant_id="tenant-1",
+            product_id=product.id,
+            code_type="barcode",
+            code_value="BARCODE-SEARCH-001",
+        ),
+        ProductCode(
+            tenant_id="tenant-1",
+            product_id=product.id,
+            code_type="barcode",
+            code_value="BARCODE-SEARCH-002",
+        ),
+        ProductCode(
+            tenant_id="tenant-2",
+            product_id=add_product(
+                "tenant-2", "SKU-OTHER-BAR", "Other Tenant Barcode Product"
+            ).id,
+            code_type="barcode",
+            code_value="BARCODE-SEARCH-003",
+        ),
+    ])
+    db.session.commit()
+
+    response = client.get("/api/products?search=BARCODE-SEARCH")
+
+    assert response.status_code == 200
+    assert response.json["count"] == 1
+    assert [item["id"] for item in response.json["items"]] == [product.id]
+
+
+def test_product_list_barcode_search_does_not_match_other_tenant(client):
+    other_product = add_product(
+        "tenant-2", "SKU-OTHER-ONLY", "Other Tenant Only"
+    )
+    db.session.add(
+        ProductCode(
+            tenant_id="tenant-2",
+            product_id=other_product.id,
+            code_type="barcode",
+            code_value="PRIVATE-OTHER-TENANT-BARCODE",
+        )
+    )
+    db.session.commit()
+
+    response = client.get(
+        "/api/products?search=PRIVATE-OTHER-TENANT-BARCODE"
+    )
+
+    assert response.status_code == 200
+    assert response.json["count"] == 0
+    assert response.json["items"] == []
+
+
 def test_product_list_pagination_count_is_tenant_scoped(client):
     add_product("tenant-1", "SKU-001", "Alpha")
     add_product("tenant-1", "SKU-002", "Beta")

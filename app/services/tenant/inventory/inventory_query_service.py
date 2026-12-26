@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import or_
 
-from app.models import InventoryBatch, InventoryMovement, Product, StockBalance, User, Warehouse
+from app.models import InventoryBatch, InventoryMovement, Product, ProductCode, StockBalance, User, Warehouse
 
 
 FOURPLACES = Decimal("0.0001")
@@ -228,6 +228,13 @@ class InventoryQueryService:
                     Product.internal_sku.ilike(pattern),
                     Product.generic_name.ilike(pattern),
                     Product.supplier_sku.ilike(pattern),
+                    Product.id.in_(
+                        self.session.query(ProductCode.product_id).filter(
+                            ProductCode.tenant_id == tenant_id,
+                            ProductCode.code_type == "barcode",
+                            ProductCode.code_value.ilike(pattern),
+                        )
+                    ),
                 )
             )
 

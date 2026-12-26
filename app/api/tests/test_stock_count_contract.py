@@ -17,6 +17,7 @@ from app.models import (
     InventoryBatch,
     InventoryMovement,
     Product,
+    ProductCode,
     ProductUnit,
     StockBalance,
     StockAdjustment,
@@ -71,6 +72,7 @@ def app_context():
         UnitOfMeasure.__table__.create(db.engine)
         Product.__table__.create(db.engine)
         ProductUnit.__table__.create(db.engine)
+        ProductCode.__table__.create(db.engine)
         Warehouse.__table__.create(db.engine)
         InventoryBatch.__table__.create(db.engine)
         StockBalance.__table__.create(db.engine)
@@ -96,6 +98,7 @@ def app_context():
         StockBalance.__table__.drop(db.engine)
         InventoryBatch.__table__.drop(db.engine)
         Warehouse.__table__.drop(db.engine)
+        ProductCode.__table__.drop(db.engine)
         ProductUnit.__table__.drop(db.engine)
         Product.__table__.drop(db.engine)
         UnitOfMeasure.__table__.drop(db.engine)
@@ -243,6 +246,18 @@ def seed_data():
                 can_sell=True,
                 can_receive=True,
                 is_active=True,
+            ),
+            ProductCode(
+                tenant_id=TENANT_ID,
+                product_id=BATCH_PRODUCT_ID,
+                code_type="barcode",
+                code_value="6001000000011",
+            ),
+            ProductCode(
+                tenant_id=TENANT_ID,
+                product_id=EMPTY_BATCH_PRODUCT_ID,
+                code_type="barcode",
+                code_value="6001000000028",
             ),
             Warehouse(
                 id=WAREHOUSE_ID,
@@ -2486,6 +2501,7 @@ def test_selected_empty_batch_product_serializes_as_unresolved_scope(
     assert scope_product["physical_line_count"] == 0
     assert scope_product["no_stock_confirmed_at"] is None
     assert scope_product["no_stock_confirmed_by"] is None
+    assert scope_product["product"]["barcodes"] == ["6001000000028"]
 
 
 def test_selected_product_with_snapshot_lines_serializes_physical_lines(
@@ -2520,6 +2536,12 @@ def test_selected_product_with_snapshot_lines_serializes_physical_lines(
     assert scope_product["physical_line_count"] > 0
     assert scope_product["no_stock_confirmed_at"] is None
     assert scope_product["no_stock_confirmed_by"] is None
+    assert scope_product["product"]["barcodes"] == ["6001000000011"]
+    assert item["items"]
+    assert all(
+        line["product"]["barcodes"] == ["6001000000011"]
+        for line in item["items"]
+    )
 
 
 def test_confirm_no_stock_serializes_scope_resolution_and_audit_user(

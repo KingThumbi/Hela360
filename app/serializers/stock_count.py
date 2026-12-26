@@ -120,6 +120,7 @@ def serialize_stock_count_item(
     batch: InventoryBatch | None,
     counted_by: dict | None,
     expose_system_quantities: bool = True,
+    barcodes: list[str] | None = None,
 ) -> dict:
     """
     Serialize one physical Stock Count line.
@@ -158,6 +159,7 @@ def serialize_stock_count_item(
             "id": str(product.id),
             "internal_sku": product.internal_sku,
             "name": product.name,
+            "barcodes": barcodes or [],
             "track_batches": bool(
                 product.track_batches
             ),
@@ -240,6 +242,7 @@ def serialize_stock_count_scope_product(
     product: Product,
     physical_line_count: int,
     no_stock_confirmed_by: dict | None,
+    barcodes: list[str] | None = None,
 ) -> dict:
     """
     Serialize one explicitly selected Product in a Stock Count scope.
@@ -259,6 +262,7 @@ def serialize_stock_count_scope_product(
             "id": str(product.id),
             "internal_sku": product.internal_sku,
             "name": product.name,
+            "barcodes": barcodes or [],
             "track_batches": bool(
                 product.track_batches
             ),
@@ -308,7 +312,9 @@ def serialize_stock_count(
         ]
     ],
     adjustment: StockAdjustment | None = None,
+    product_barcodes: dict[str, list[str]] | None = None,
 ) -> dict:
+    product_barcodes = product_barcodes or {}
     open_blind = _is_open_blind_count(
         count
     )
@@ -326,6 +332,7 @@ def serialize_stock_count(
             expose_system_quantities=(
                 expose_system_quantities
             ),
+            barcodes=product_barcodes.get(str(product.id), []),
         )
         for (
             item,
@@ -341,6 +348,7 @@ def serialize_stock_count(
             product=product,
             physical_line_count=physical_line_count,
             no_stock_confirmed_by=no_stock_confirmed_by,
+            barcodes=product_barcodes.get(str(product.id), []),
         )
         for (
             scope_product,
