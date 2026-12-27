@@ -32,6 +32,8 @@ export interface StockCountProduct {
 
   name: string;
 
+  barcodes: string[];
+
   track_batches: boolean;
 
   track_expiry: boolean;

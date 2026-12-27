@@ -198,6 +198,15 @@ export const API_ENDPOINTS = {
     UNITS: (id: string | number) =>
       `${byId("/products", String(id))}/units`,
 
+    CODES: (id: string | number) =>
+      `${byId("/products", String(id))}/codes`,
+
+    CODE: (
+      productId: string | number,
+      codeId: string | number,
+    ) =>
+      `${byId("/products", String(productId))}/codes/${encodeURIComponent(String(codeId))}`,
+
     UNIT: (
       productId: string | number,
       productUnitId: string | number,

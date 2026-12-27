@@ -15,6 +15,7 @@ from app.models import (
     InventoryBatch,
     Permission,
     Product,
+    ProductCode,
     Role,
     RolePermission,
     StockBalance,
@@ -72,6 +73,7 @@ def app_context():
         RefreshToken.__table__.create(db.engine)
         PasswordResetToken.__table__.create(db.engine)
         Product.__table__.create(db.engine)
+        ProductCode.__table__.create(db.engine)
         Warehouse.__table__.create(db.engine)
         StockBalance.__table__.create(db.engine)
         InventoryBatch.__table__.create(db.engine)
@@ -84,6 +86,7 @@ def app_context():
         InventoryBatch.__table__.drop(db.engine)
         StockBalance.__table__.drop(db.engine)
         Warehouse.__table__.drop(db.engine)
+        ProductCode.__table__.drop(db.engine)
         Product.__table__.drop(db.engine)
         PasswordResetToken.__table__.drop(db.engine)
         RefreshToken.__table__.drop(db.engine)
@@ -488,6 +491,41 @@ def test_inventory_list_supports_pagination_and_search(client):
     assert search.status_code == 200
     assert search.json["pagination"]["total"] == 1
     assert search.json["items"][0]["product"]["id"] == RX_PRODUCT_ID
+
+
+def test_inventory_list_search_matches_tenant_barcode(client):
+    db.session.add_all([
+        ProductCode(
+            tenant_id=TENANT_ID,
+            product_id=RX_PRODUCT_ID,
+            code_type="barcode",
+            code_value="INV-BARCODE-001",
+        ),
+        ProductCode(
+            tenant_id=OTHER_TENANT_ID,
+            product_id="other-tenant-product",
+            code_type="barcode",
+            code_value="INV-BARCODE-OTHER",
+        ),
+    ])
+    db.session.commit()
+
+    match = client.get(
+        "/api/inventory",
+        query_string={"search": "INV-BARCODE-001"},
+    )
+    other_tenant = client.get(
+        "/api/inventory",
+        query_string={"search": "INV-BARCODE-OTHER"},
+    )
+
+    assert match.status_code == 200
+    assert match.json["pagination"]["total"] == 1
+    assert match.json["items"][0]["product"]["id"] == RX_PRODUCT_ID
+
+    assert other_tenant.status_code == 200
+    assert other_tenant.json["pagination"]["total"] == 0
+    assert other_tenant.json["items"] == []
 
 
 def test_inventory_list_reports_quantities_and_stock_status(client):

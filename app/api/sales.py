@@ -755,9 +755,13 @@ def build_sale_item(
         )
     )
 
+    # A barcode assigned to a specific sellable pack is authoritative.
+    # This prevents a stale or conflicting POS unit selection from changing
+    # the pack represented by the scanned code. Product-level codes (with no
+    # assigned unit) continue to use an explicitly selected unit or the base.
     product_unit_id = (
-        item_payload.get("product_unit_id")
-        or barcode_product_unit_id
+        barcode_product_unit_id
+        or item_payload.get("product_unit_id")
     )
 
     unit_resolution = ProductUnitConversionService(

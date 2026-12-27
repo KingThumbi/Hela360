@@ -285,6 +285,7 @@ export function StockCountRecountActions({
             String(item.line_number),
             item.product.internal_sku,
             item.product.name,
+            ...item.product.barcodes,
             batchLabel(item),
           ]
             .join(" ")

@@ -1815,6 +1815,9 @@ function StockCountItemsTable({
             item.product.internal_sku
               .toLowerCase()
               .includes(query) ||
+            item.product.barcodes.some((barcode) =>
+              barcode.toLowerCase().includes(query),
+            ) ||
             (
               item.batch?.batch_number ??
               item.observed_batch_number ??
