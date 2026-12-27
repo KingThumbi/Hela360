@@ -18,6 +18,7 @@ from app.models import (
     InventoryMovement,
     Permission,
     Product,
+    ProductCode,
     Role,
     RolePermission,
     StockAdjustment,
@@ -71,6 +72,7 @@ def app_context():
         RolePermission.__table__.create(db.engine)
         UserRole.__table__.create(db.engine)
         Product.__table__.create(db.engine)
+        ProductCode.__table__.create(db.engine)
         Warehouse.__table__.create(db.engine)
         InventoryBatch.__table__.create(db.engine)
         StockBalance.__table__.create(db.engine)
