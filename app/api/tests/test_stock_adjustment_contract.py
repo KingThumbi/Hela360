@@ -303,6 +303,7 @@ def app_context():
         StockBalance.__table__.drop(db.engine)
         InventoryBatch.__table__.drop(db.engine)
         Warehouse.__table__.drop(db.engine)
+        ProductCode.__table__.drop(db.engine)
         Product.__table__.drop(db.engine)
         UserRole.__table__.drop(db.engine)
         RolePermission.__table__.drop(db.engine)
